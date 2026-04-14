@@ -1,0 +1,18 @@
+# Ignore the default output directory to prevent adding downloaded MP3s to git
+downloads/
+
+# Python caching and compiled files
+__pycache__/
+*.py[cod]
+*$py.class
+
+# Virtual environments
+venv/
+env/
+.venv/
+
+# Environment variables
+.env
+
+# Large Executable files
+*.exe

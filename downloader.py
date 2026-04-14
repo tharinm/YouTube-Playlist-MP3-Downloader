@@ -1,0 +1,39 @@
+import os
+import argparse
+from yt_dlp import YoutubeDL
+
+def download_playlist(url, output_path="downloads"):
+    """
+    Downloads a YouTube playlist and converts the videos to 320kbps MP3.
+    """
+    if not os.path.exists(output_path):
+        os.makedirs(output_path)
+
+    ydl_opts = {
+        'format': 'bestaudio/best',
+        'outtmpl': os.path.join(output_path, '%(playlist_index)s - %(title)s.%(ext)s'),
+        'postprocessors': [{
+            'key': 'FFmpegExtractAudio',
+            'preferredcodec': 'mp3',
+            'preferredquality': '320',
+        }],
+        'ignoreerrors': True, # Continue downloading if an error occurs with a single video
+        'nocheckcertificate': True,
+        'noplaylist': False, # Ensure playlists are downloaded
+    }
+
+    try:
+        with YoutubeDL(ydl_opts) as ydl:
+            print(f"Starting download from: {url}")
+            ydl.download([url])
+            print("Download completed successfully!")
+    except Exception as e:
+        print(f"An error occurred: {e}")
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description="Download YouTube Playlist as 320kbps MP3")
+    parser.add_argument("url", help="URL of the YouTube playlist to download")
+    parser.add_argument("--output", "-o", default="downloads", help="Output directory (default: 'downloads')")
+    args = parser.parse_args()
+
+    download_playlist(args.url, args.output)
