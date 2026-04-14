@@ -1,12 +1,15 @@
 # YouTube Playlist MP3 Downloader
 
-A simple Python script to download YouTube playlists and convert the videos into high-quality 320kbps MP3 files.
+A modern Python desktop application to download YouTube playlists and convert the videos into high-quality MP3 files. 
+
+It comes with a fast, sleek, and responsive Graphical User Interface (GUI) built with `CustomTkinter` and `yt-dlp`.
 
 ## Features
-- Downloads all videos from a given YouTube playlist URL.
-- Automatically extracts audio and converts it to 320kbps MP3 format using `yt-dlp` and `ffmpeg`.
-- Saves files with a clear `Index - Title.mp3` naming convention.
-- If a video fails to download, it skips to the next one instead of crashing.
+- **Modern User Interface**: A clean dark/light UI to easily paste URLs and download your favorite songs.
+- **Dynamic Audio Quality**: Allows you to select the exact bitrate you want before downloading (e.g., 320 kbps, 256 kbps, 128 kbps).
+- **Smart Folder Organization**: Automatically creates a dedicated sub-folder inside `downloads/` named strictly after the YouTube Playlist name.
+- **Real-time Progress Tracker**: Smooth real-time update of download speed and percentage so you know exactly how long is left.
+- **Resilient**: If a video fails to download or is deleted, it skips to the next one instead of crashing.
 
 ## Prerequisites
 - **Python 3.x**
@@ -19,21 +22,24 @@ A simple Python script to download YouTube playlists and convert the videos into
    pip install -r requirements.txt
    ```
 
-## Usage
+## Usage (GUI)
 
-Run the script from the terminal, providing the playlist URL as an argument:
+To start the desktop application:
 
 ```bash
-python downloader.py "YOUR_PLAYLIST_URL"
+python app.py
 ```
 
-By default, the MP3 files will be saved in the `downloads/` directory.
+1. Enter your YouTube playlist or video URL in the text box.
+2. Select your desired MP3 quality.
+3. Click "Download" and watch the progress bar!
 
-### Options
-- `url`: The URL of the YouTube playlist to download (positional argument).
-- `-o OUTPUT`, `--output OUTPUT`: Specify a custom output directory (default: `downloads`).
+By default, the MP3 files will be saved into their own playlist folders inside the `downloads/` directory.
 
-Example with a custom output folder:
+## Usage (CLI - Advanced)
+
+If you prefer using the command line manually, you can still run `downloader.py` directly:
+
 ```bash
-python downloader.py "YOUR_PLAYLIST_URL" -o "my_music"
+python downloader.py "YOUR_PLAYLIST_URL" -o "custom_folder_name"
 ```
