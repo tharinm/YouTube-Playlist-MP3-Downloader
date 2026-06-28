@@ -1,6 +1,7 @@
 import customtkinter as ctk
 import threading
-from downloader import download_playlist
+from downloader import download_playlist, download_single_video
+
 
 class DownloaderApp(ctk.CTk):
     def __init__(self):
@@ -8,95 +9,312 @@ class DownloaderApp(ctk.CTk):
 
         # App Configuration
         self.title("YouTube Playlist MP3 Downloader")
-        self.geometry("600x400")
-        ctk.set_appearance_mode("System")  # Uses the system's light/dark mode
+        self.geometry("700x580")
+        self.minsize(650, 550)
+        ctk.set_appearance_mode("System")
         ctk.set_default_color_theme("blue")
 
+        # Custom playlist track list
+        self.custom_tracks = []
+        self._is_downloading = False
+
         # Title Label
-        self.title_label = ctk.CTkLabel(self, text="YouTube MP3 Downloader", font=ctk.CTkFont(size=24, weight="bold"))
-        self.title_label.pack(pady=(30, 20))
+        self.title_label = ctk.CTkLabel(
+            self, text="YouTube MP3 Downloader",
+            font=ctk.CTkFont(size=24, weight="bold")
+        )
+        self.title_label.pack(pady=(20, 10))
 
-        # URL Input Section
-        self.url_frame = ctk.CTkFrame(self, fg_color="transparent")
-        self.url_frame.pack(pady=10, padx=30, fill="x")
-        self.url_label = ctk.CTkLabel(self.url_frame, text="Playlist URL:")
-        self.url_label.pack(side="left", padx=5)
-        self.url_entry = ctk.CTkEntry(self.url_frame, width=380, placeholder_text="https://www.youtube.com/playlist?list=...")
-        self.url_entry.pack(side="left", padx=10, fill="x", expand=True)
+        # ── Tab View ──────────────────────────────────────────────
+        self.tabview = ctk.CTkTabview(self, width=640, height=340)
+        self.tabview.pack(pady=10, padx=20, fill="both", expand=True)
 
-        # Settings Section (Quality Selection)
+        self.tab_playlist = self.tabview.add("Playlist URL")
+        self.tab_custom = self.tabview.add("Custom Playlist")
+
+        self._build_playlist_tab()
+        self._build_custom_tab()
+
+        # ── Shared Bottom Section ─────────────────────────────────
+        # Quality selection
         self.options_frame = ctk.CTkFrame(self, fg_color="transparent")
-        self.options_frame.pack(pady=10, padx=30, fill="x")
-        
+        self.options_frame.pack(pady=(5, 0), padx=30, fill="x")
+
         self.quality_label = ctk.CTkLabel(self.options_frame, text="Audio Quality:")
         self.quality_label.pack(side="left", padx=5)
-        
+
         self.quality_var = ctk.StringVar(value="320")
-        self.quality_menu = ctk.CTkComboBox(self.options_frame, variable=self.quality_var, values=["320", "256", "128", "64"])
+        self.quality_menu = ctk.CTkComboBox(
+            self.options_frame, variable=self.quality_var,
+            values=["320", "256", "128", "64"], width=90
+        )
         self.quality_menu.pack(side="left", padx=10)
         self.kbps_label = ctk.CTkLabel(self.options_frame, text="kbps")
         self.kbps_label.pack(side="left")
 
         # Download Button
-        self.download_button = ctk.CTkButton(self, text="Download", font=ctk.CTkFont(size=16, weight="bold"), height=40, width=200, command=self.start_download)
-        self.download_button.pack(pady=25)
+        self.download_button = ctk.CTkButton(
+            self, text="Download", font=ctk.CTkFont(size=16, weight="bold"),
+            height=40, width=220, command=self.start_download
+        )
+        self.download_button.pack(pady=(12, 5))
 
-        # Status & Progress Section
+        # Status & Progress
         self.status_label = ctk.CTkLabel(self, text="Ready", text_color="gray")
-        self.status_label.pack(pady=(10, 5))
-        
+        self.status_label.pack(pady=(5, 2))
+
         self.progress_bar = ctk.CTkProgressBar(self, mode="determinate")
-        self.progress_bar.pack(pady=10, padx=40, fill="x")
+        self.progress_bar.pack(pady=(2, 15), padx=40, fill="x")
         self.progress_bar.set(0)
 
+    # ── Playlist URL Tab ──────────────────────────────────────────
+    def _build_playlist_tab(self):
+        tab = self.tab_playlist
+
+        ctk.CTkLabel(
+            tab, text="Paste a YouTube playlist URL to download all tracks:",
+            font=ctk.CTkFont(size=13)
+        ).pack(pady=(15, 8))
+
+        self.url_frame = ctk.CTkFrame(tab, fg_color="transparent")
+        self.url_frame.pack(pady=5, padx=20, fill="x")
+
+        self.url_label = ctk.CTkLabel(self.url_frame, text="URL:")
+        self.url_label.pack(side="left", padx=5)
+
+        self.url_entry = ctk.CTkEntry(
+            self.url_frame, placeholder_text="https://www.youtube.com/playlist?list=..."
+        )
+        self.url_entry.pack(side="left", padx=10, fill="x", expand=True)
+
+    # ── Custom Playlist Tab ───────────────────────────────────────
+    def _build_custom_tab(self):
+        tab = self.tab_custom
+
+        ctk.CTkLabel(
+            tab, text="Build your own playlist by adding individual video URLs:",
+            font=ctk.CTkFont(size=13)
+        ).pack(pady=(10, 5))
+
+        # Add-URL row
+        add_frame = ctk.CTkFrame(tab, fg_color="transparent")
+        add_frame.pack(pady=5, padx=15, fill="x")
+
+        self.single_url_entry = ctk.CTkEntry(
+            add_frame, placeholder_text="https://www.youtube.com/watch?v=..."
+        )
+        self.single_url_entry.pack(side="left", padx=(0, 8), fill="x", expand=True)
+        self.single_url_entry.bind("<Return>", lambda e: self.add_track())
+
+        self.add_button = ctk.CTkButton(
+            add_frame, text="+ Add", width=70, command=self.add_track
+        )
+        self.add_button.pack(side="left")
+
+        # Track list with scrollbar
+        self.track_list_frame = ctk.CTkScrollableFrame(
+            tab, height=140, label_text="Tracks"
+        )
+        self.track_list_frame.pack(pady=5, padx=15, fill="both", expand=True)
+
+        self.track_count_label = ctk.CTkLabel(
+            tab, text="0 tracks added", text_color="gray",
+            font=ctk.CTkFont(size=12)
+        )
+        self.track_count_label.pack(pady=(0, 2))
+
+        # Action buttons row
+        btn_frame = ctk.CTkFrame(tab, fg_color="transparent")
+        btn_frame.pack(pady=(0, 5))
+
+        self.clear_button = ctk.CTkButton(
+            btn_frame, text="Clear All", width=90,
+            fg_color="gray", hover_color="#555555",
+            command=self.clear_tracks
+        )
+        self.clear_button.pack(side="left", padx=5)
+
+    # ── Custom Playlist Actions ───────────────────────────────────
+    def add_track(self):
+        url = self.single_url_entry.get().strip()
+        if not url:
+            return
+
+        self.custom_tracks.append(url)
+        self.single_url_entry.delete(0, "end")
+        self._refresh_track_list()
+
+    def remove_track(self, index):
+        if 0 <= index < len(self.custom_tracks):
+            self.custom_tracks.pop(index)
+            self._refresh_track_list()
+
+    def clear_tracks(self):
+        self.custom_tracks.clear()
+        self._refresh_track_list()
+
+    def _refresh_track_list(self):
+        # Destroy existing children
+        for widget in self.track_list_frame.winfo_children():
+            widget.destroy()
+
+        for i, url in enumerate(self.custom_tracks):
+            row = ctk.CTkFrame(self.track_list_frame, fg_color="transparent")
+            row.pack(fill="x", pady=1)
+
+            # Track number
+            ctk.CTkLabel(
+                row, text=f"{i + 1}.", width=30,
+                font=ctk.CTkFont(size=12, weight="bold")
+            ).pack(side="left", padx=(5, 2))
+
+            # Truncated URL display
+            display_url = url if len(url) <= 55 else url[:52] + "..."
+            ctk.CTkLabel(
+                row, text=display_url, font=ctk.CTkFont(size=11),
+                anchor="w"
+            ).pack(side="left", fill="x", expand=True, padx=2)
+
+            # Remove button
+            idx = i  # capture loop variable
+            ctk.CTkButton(
+                row, text="✕", width=28, height=24,
+                fg_color="#cc3333", hover_color="#aa2222",
+                font=ctk.CTkFont(size=12),
+                command=lambda idx=idx: self.remove_track(idx)
+            ).pack(side="right", padx=5)
+
+        count = len(self.custom_tracks)
+        self.track_count_label.configure(
+            text=f"{count} track{'s' if count != 1 else ''} added"
+        )
+
+    # ── Progress Hook ─────────────────────────────────────────────
     def progress_hook(self, d):
-        # yt-dlp triggers this hook periodically during download
         if d['status'] == 'downloading':
             percent_str = d.get('_percent_str', '0.0%').strip()
-            # Clean ANSI escape codes from percentage string
             try:
-                # Remove common ANSI colors strings like \x1b[0;94m
                 clean_percent = ''.join(c for c in percent_str if c.isdigit() or c == '.')
                 if clean_percent:
                     percent = float(clean_percent) / 100.0
                     self.progress_bar.set(percent)
-                
+
                 speed = d.get('_speed_str', '').strip()
-                # Use after to update GUI from thread safely
-                self.after(0, lambda: self.status_label.configure(text=f"Downloading... {percent_str} (Speed: {speed})"))
+                self.after(0, lambda: self.status_label.configure(
+                    text=f"Downloading... {percent_str} (Speed: {speed})"
+                ))
             except Exception:
-                self.after(0, lambda: self.status_label.configure(text=f"Downloading... {percent_str}"))
+                self.after(0, lambda: self.status_label.configure(
+                    text=f"Downloading... {percent_str}"
+                ))
 
         elif d['status'] == 'finished':
-            self.after(0, lambda: self.status_label.configure(text="Processing audio... Please wait."))
+            self.after(0, lambda: self.status_label.configure(
+                text="Processing audio... Please wait."
+            ))
             self.after(0, lambda: self.progress_bar.set(1.0))
-            
-    def download_thread(self, url, quality):
+
+    # ── Download Logic ────────────────────────────────────────────
+    def _playlist_download_thread(self, url, quality):
+        """Download a full YouTube playlist."""
         try:
-            download_playlist(url, output_path="downloads", quality=quality, progress_hook=self.progress_hook)
-            self.after(0, lambda: self.status_label.configure(text="Download completed successfully!", text_color="green"))
+            download_playlist(
+                url, output_path="downloads", quality=quality,
+                progress_hook=self.progress_hook
+            )
+            self.after(0, lambda: self.status_label.configure(
+                text="Download completed successfully!", text_color="green"
+            ))
         except Exception as e:
-            self.after(0, lambda: self.status_label.configure(text=f"Error: {e}", text_color="red"))
+            self.after(0, lambda: self.status_label.configure(
+                text=f"Error: {e}", text_color="red"
+            ))
         finally:
-            self.after(0, lambda: self.download_button.configure(state="normal"))
+            self._finish_download()
+
+    def _custom_download_thread(self, urls, quality):
+        """Download individual tracks from the custom playlist."""
+        total = len(urls)
+        failed = []
+
+        for i, url in enumerate(urls, 1):
+            self.after(0, lambda i=i, total=total: self.status_label.configure(
+                text=f"Downloading track {i}/{total}...", text_color="white"
+            ))
             self.after(0, lambda: self.progress_bar.set(0))
-            
+
+            try:
+                download_single_video(
+                    url, output_path="downloads", quality=quality,
+                    progress_hook=self.progress_hook
+                )
+            except Exception as e:
+                failed.append((i, url, str(e)))
+
+        # Final status
+        if failed:
+            self.after(0, lambda: self.status_label.configure(
+                text=f"Done with {len(failed)} error(s) out of {total} tracks.",
+                text_color="orange"
+            ))
+        else:
+            self.after(0, lambda: self.status_label.configure(
+                text=f"All {total} tracks downloaded successfully!",
+                text_color="green"
+            ))
+
+        self._finish_download()
+
+    def _finish_download(self):
+        self._is_downloading = False
+        self.after(0, lambda: self.download_button.configure(state="normal"))
+        self.after(0, lambda: self.progress_bar.set(0))
+
     def start_download(self):
-        url = self.url_entry.get().strip()
-        quality = self.quality_var.get()
-        
-        if not url:
-            self.status_label.configure(text="Please enter a valid URL.", text_color="red")
+        if self._is_downloading:
             return
-            
-        self.status_label.configure(text="Starting download...", text_color="white")
-        self.progress_bar.set(0)
-        self.download_button.configure(state="disabled")
-        
-        # Start download in a separate thread to keep UI completely responsive
-        thread = threading.Thread(target=self.download_thread, args=(url, quality))
-        thread.daemon = True
-        thread.start()
+
+        quality = self.quality_var.get()
+        current_tab = self.tabview.get()
+
+        if current_tab == "Playlist URL":
+            url = self.url_entry.get().strip()
+            if not url:
+                self.status_label.configure(
+                    text="Please enter a valid URL.", text_color="red"
+                )
+                return
+
+            self._is_downloading = True
+            self.status_label.configure(text="Starting download...", text_color="white")
+            self.progress_bar.set(0)
+            self.download_button.configure(state="disabled")
+
+            thread = threading.Thread(
+                target=self._playlist_download_thread, args=(url, quality)
+            )
+            thread.daemon = True
+            thread.start()
+
+        elif current_tab == "Custom Playlist":
+            if not self.custom_tracks:
+                self.status_label.configure(
+                    text="Add at least one track URL first.", text_color="red"
+                )
+                return
+
+            urls = list(self.custom_tracks)  # snapshot
+            self._is_downloading = True
+            self.status_label.configure(text="Starting download...", text_color="white")
+            self.progress_bar.set(0)
+            self.download_button.configure(state="disabled")
+
+            thread = threading.Thread(
+                target=self._custom_download_thread, args=(urls, quality)
+            )
+            thread.daemon = True
+            thread.start()
+
 
 if __name__ == "__main__":
     app = DownloaderApp()

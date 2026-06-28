@@ -33,6 +33,37 @@ def download_playlist(url, output_path="downloads", quality="320", progress_hook
     except Exception as e:
         print(f"An error occurred: {e}")
 
+
+def download_single_video(url, output_path="downloads", quality="320", playlist_name="Custom Playlist", progress_hook=None):
+    """
+    Downloads a single YouTube video and converts it to MP3.
+    Saves into a 'Custom Playlist' subfolder by default.
+    """
+    if not os.path.exists(output_path):
+        os.makedirs(output_path)
+
+    ydl_opts = {
+        'format': 'bestaudio/best',
+        'outtmpl': os.path.join(output_path, playlist_name, '%(title)s.%(ext)s'),
+        'postprocessors': [{
+            'key': 'FFmpegExtractAudio',
+            'preferredcodec': 'mp3',
+            'preferredquality': quality,
+        }],
+        'ignoreerrors': True,
+        'nocheckcertificate': True,
+        'noplaylist': True,  # Only download the single video, not a playlist
+    }
+
+    if progress_hook:
+        ydl_opts['progress_hooks'] = [progress_hook]
+
+    with YoutubeDL(ydl_opts) as ydl:
+        print(f"Downloading: {url}")
+        ydl.download([url])
+        print("Track download completed!")
+
+
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description="Download YouTube Playlist as 320kbps MP3")
     parser.add_argument("url", help="URL of the YouTube playlist to download")
