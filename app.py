@@ -218,13 +218,19 @@ class DownloaderApp(ctk.CTk):
     def _playlist_download_thread(self, url, quality):
         """Download a full YouTube playlist."""
         try:
-            download_playlist(
+            retcode = download_playlist(
                 url, output_path="downloads", quality=quality,
                 progress_hook=self.progress_hook
             )
-            self.after(0, lambda: self.status_label.configure(
-                text="Download completed successfully!", text_color="green"
-            ))
+            if retcode:
+                self.after(0, lambda: self.status_label.configure(
+                    text="Finished, but some tracks failed. See console for details.",
+                    text_color="orange"
+                ))
+            else:
+                self.after(0, lambda: self.status_label.configure(
+                    text="Download completed successfully!", text_color="green"
+                ))
         except Exception as e:
             self.after(0, lambda: self.status_label.configure(
                 text=f"Error: {e}", text_color="red"
