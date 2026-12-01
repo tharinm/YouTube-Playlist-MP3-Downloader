@@ -1,6 +1,12 @@
+import os
+import tkinter as tk
+from tkinter import filedialog
 import customtkinter as ctk
 import threading
 from downloader import download_playlist, download_single_video
+
+
+_DEFAULT_DOWNLOAD_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "downloads")
 
 
 class DownloaderApp(ctk.CTk):
@@ -9,13 +15,14 @@ class DownloaderApp(ctk.CTk):
 
         # App Configuration
         self.title("YouTube Playlist MP3 Downloader")
-        self.geometry("700x580")
-        self.minsize(650, 550)
+        self.geometry("700x640")
+        self.minsize(650, 600)
         ctk.set_appearance_mode("System")
         ctk.set_default_color_theme("blue")
 
-        # Custom playlist track list
+        # Custom playlist track list & download target
         self.custom_tracks = []
+        self.output_dir = _DEFAULT_DOWNLOAD_DIR
         self._is_downloading = False
 
         # Title Label
@@ -36,9 +43,23 @@ class DownloaderApp(ctk.CTk):
         self._build_custom_tab()
 
         # ── Shared Bottom Section ─────────────────────────────────
-        # Quality selection
+        # Folder Name input
+        self.folder_frame = ctk.CTkFrame(self, fg_color="transparent")
+        self.folder_frame.pack(pady=(5, 2), padx=30, fill="x")
+
+        self.folder_label = ctk.CTkLabel(self.folder_frame, text="Folder Name:")
+        self.folder_label.pack(side="left", padx=5)
+
+        self.folder_entry = ctk.CTkEntry(
+            self.folder_frame,
+            placeholder_text="Optional folder name (e.g. My Favorites)"
+        )
+        self.folder_entry.pack(side="left", padx=(10, 0), fill="x", expand=True)
+        self._attach_clipboard_menu(self.folder_entry)
+
+        # Quality & Base Location selection
         self.options_frame = ctk.CTkFrame(self, fg_color="transparent")
-        self.options_frame.pack(pady=(5, 0), padx=30, fill="x")
+        self.options_frame.pack(pady=(4, 0), padx=30, fill="x")
 
         self.quality_label = ctk.CTkLabel(self.options_frame, text="Audio Quality:")
         self.quality_label.pack(side="left", padx=5)
@@ -51,6 +72,19 @@ class DownloaderApp(ctk.CTk):
         self.quality_menu.pack(side="left", padx=10)
         self.kbps_label = ctk.CTkLabel(self.options_frame, text="kbps")
         self.kbps_label.pack(side="left")
+
+        self.browse_button = ctk.CTkButton(
+            self.options_frame, text="Browse...", width=80, height=28,
+            fg_color="gray", hover_color="#555555",
+            command=self.choose_output_dir
+        )
+        self.browse_button.pack(side="right", padx=(6, 0))
+
+        self.location_label = ctk.CTkLabel(
+            self.options_frame, text="Save in: downloads",
+            text_color="gray", font=ctk.CTkFont(size=12)
+        )
+        self.location_label.pack(side="right", padx=5)
 
         # Download Button
         self.download_button = ctk.CTkButton(
@@ -66,6 +100,60 @@ class DownloaderApp(ctk.CTk):
         self.progress_bar = ctk.CTkProgressBar(self, mode="determinate")
         self.progress_bar.pack(pady=(2, 15), padx=40, fill="x")
         self.progress_bar.set(0)
+
+        # Ensure window appears visible and in front on Windows after CTk init finishes
+        self.after(500, self._bring_to_front)
+
+    def _bring_to_front(self):
+        self.deiconify()
+        self.lift()
+        self.attributes("-topmost", True)
+        self.after(400, lambda: self.attributes("-topmost", False))
+        self.focus_force()
+
+    # ── Clipboard Helpers ─────────────────────────────────────────
+    def _paste_into_entry(self, entry, replace_all=False):
+        try:
+            text = self.clipboard_get().strip()
+        except tk.TclError:
+            return "break"
+        if not text:
+            return "break"
+
+        entry.focus_set()
+        if replace_all:
+            entry.delete(0, "end")
+        else:
+            try:
+                if entry._entry.selection_present():
+                    entry._entry.delete("sel.first", "sel.last")
+            except tk.TclError:
+                pass
+        entry.insert("insert", text)
+        return "break"
+
+    def _attach_clipboard_menu(self, entry):
+        menu = tk.Menu(self, tearoff=0)
+        menu.add_command(label="Paste", command=lambda: self._paste_into_entry(entry))
+        menu.add_command(
+            label="Copy",
+            command=lambda: entry._entry.event_generate("<<Copy>>")
+        )
+        menu.add_command(
+            label="Cut",
+            command=lambda: entry._entry.event_generate("<<Cut>>")
+        )
+        menu.add_separator()
+        menu.add_command(label="Clear", command=lambda: entry.delete(0, "end"))
+
+        def show_menu(event):
+            entry.focus_set()
+            menu.tk_popup(event.x_root, event.y_root)
+
+        entry.bind("<Button-3>", show_menu)
+        entry._entry.bind("<Button-3>", show_menu)
+        # Handle Ctrl+V even when Caps Lock is enabled on Windows
+        entry._entry.bind("<Control-V>", lambda e: self._paste_into_entry(entry))
 
     # ── Playlist URL Tab ──────────────────────────────────────────
     def _build_playlist_tab(self):
@@ -85,7 +173,15 @@ class DownloaderApp(ctk.CTk):
         self.url_entry = ctk.CTkEntry(
             self.url_frame, placeholder_text="https://www.youtube.com/playlist?list=..."
         )
-        self.url_entry.pack(side="left", padx=10, fill="x", expand=True)
+        self.url_entry.pack(side="left", padx=(10, 8), fill="x", expand=True)
+        self._attach_clipboard_menu(self.url_entry)
+
+        self.paste_playlist_btn = ctk.CTkButton(
+            self.url_frame, text="Paste", width=65,
+            fg_color="#3a7ebf", hover_color="#2b6399",
+            command=lambda: self._paste_into_entry(self.url_entry, replace_all=True)
+        )
+        self.paste_playlist_btn.pack(side="left")
 
     # ── Custom Playlist Tab ───────────────────────────────────────
     def _build_custom_tab(self):
@@ -105,6 +201,14 @@ class DownloaderApp(ctk.CTk):
         )
         self.single_url_entry.pack(side="left", padx=(0, 8), fill="x", expand=True)
         self.single_url_entry.bind("<Return>", lambda e: self.add_track())
+        self._attach_clipboard_menu(self.single_url_entry)
+
+        self.paste_single_btn = ctk.CTkButton(
+            add_frame, text="Paste", width=65,
+            fg_color="#3a7ebf", hover_color="#2b6399",
+            command=lambda: self._paste_into_entry(self.single_url_entry, replace_all=True)
+        )
+        self.paste_single_btn.pack(side="left", padx=(0, 6))
 
         self.add_button = ctk.CTkButton(
             add_frame, text="+ Add", width=70, command=self.add_track
@@ -214,12 +318,23 @@ class DownloaderApp(ctk.CTk):
             ))
             self.after(0, lambda: self.progress_bar.set(1.0))
 
+    def choose_output_dir(self):
+        selected = filedialog.askdirectory(
+            initialdir=self.output_dir,
+            title="Select Download Location"
+        )
+        if selected:
+            self.output_dir = selected
+            short = selected if len(selected) <= 28 else "..." + selected[-25:]
+            self.location_label.configure(text=f"Save in: {short}")
+
     # ── Download Logic ────────────────────────────────────────────
-    def _playlist_download_thread(self, url, quality):
+    def _playlist_download_thread(self, url, quality, output_dir, folder_name):
         """Download a full YouTube playlist."""
         try:
             retcode = download_playlist(
-                url, output_path="downloads", quality=quality,
+                url, output_path=output_dir, quality=quality,
+                folder_name=folder_name or None,
                 progress_hook=self.progress_hook
             )
             if retcode:
@@ -228,8 +343,9 @@ class DownloaderApp(ctk.CTk):
                     text_color="orange"
                 ))
             else:
-                self.after(0, lambda: self.status_label.configure(
-                    text="Download completed successfully!", text_color="green"
+                dest = os.path.join(output_dir, folder_name) if folder_name else output_dir
+                self.after(0, lambda dest=dest: self.status_label.configure(
+                    text=f"Download completed! Saved in: {dest}", text_color="green"
                 ))
         except Exception as e:
             self.after(0, lambda: self.status_label.configure(
@@ -238,10 +354,11 @@ class DownloaderApp(ctk.CTk):
         finally:
             self._finish_download()
 
-    def _custom_download_thread(self, urls, quality):
+    def _custom_download_thread(self, urls, quality, output_dir, folder_name):
         """Download individual tracks from the custom playlist."""
         total = len(urls)
         failed = []
+        target_folder = folder_name or "Custom Playlist"
 
         for i, url in enumerate(urls, 1):
             self.after(0, lambda i=i, total=total: self.status_label.configure(
@@ -251,21 +368,23 @@ class DownloaderApp(ctk.CTk):
 
             try:
                 download_single_video(
-                    url, output_path="downloads", quality=quality,
+                    url, output_path=output_dir, quality=quality,
+                    playlist_name=target_folder,
                     progress_hook=self.progress_hook
                 )
             except Exception as e:
                 failed.append((i, url, str(e)))
 
         # Final status
+        dest = os.path.join(output_dir, target_folder)
         if failed:
             self.after(0, lambda: self.status_label.configure(
                 text=f"Done with {len(failed)} error(s) out of {total} tracks.",
                 text_color="orange"
             ))
         else:
-            self.after(0, lambda: self.status_label.configure(
-                text=f"All {total} tracks downloaded successfully!",
+            self.after(0, lambda dest=dest: self.status_label.configure(
+                text=f"All {total} tracks saved in: {dest}",
                 text_color="green"
             ))
 
@@ -281,6 +400,8 @@ class DownloaderApp(ctk.CTk):
             return
 
         quality = self.quality_var.get()
+        folder_name = self.folder_entry.get().strip()
+        output_dir = self.output_dir
         current_tab = self.tabview.get()
 
         if current_tab == "Playlist URL":
@@ -297,7 +418,8 @@ class DownloaderApp(ctk.CTk):
             self.download_button.configure(state="disabled")
 
             thread = threading.Thread(
-                target=self._playlist_download_thread, args=(url, quality)
+                target=self._playlist_download_thread,
+                args=(url, quality, output_dir, folder_name)
             )
             thread.daemon = True
             thread.start()
@@ -316,7 +438,8 @@ class DownloaderApp(ctk.CTk):
             self.download_button.configure(state="disabled")
 
             thread = threading.Thread(
-                target=self._custom_download_thread, args=(urls, quality)
+                target=self._custom_download_thread,
+                args=(urls, quality, output_dir, folder_name)
             )
             thread.daemon = True
             thread.start()

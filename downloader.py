@@ -26,16 +26,26 @@ def _available_js_runtimes():
     return {name: {} for name in ("deno", "node", "bun") if shutil.which(name)}
 
 
-def download_playlist(url, output_path="downloads", quality="320", progress_hook=None):
+def _sanitize_folder_name(name):
+    """Strip characters that Windows does not allow in folder names."""
+    if not name:
+        return ""
+    cleaned = "".join("_" if c in '<>:"/\\|?*' else c for c in name.strip())
+    return cleaned.rstrip(". ")
+
+
+def download_playlist(url, output_path="downloads", quality="320", folder_name=None, progress_hook=None):
     """
     Downloads a YouTube playlist and converts the videos to MP3.
     """
     if not os.path.exists(output_path):
         os.makedirs(output_path)
 
+    subfolder = _sanitize_folder_name(folder_name) or '%(playlist_title|Single Videos)s'
+
     ydl_opts = {
         'format': 'bestaudio/best',
-        'outtmpl': os.path.join(output_path, '%(playlist_title|Single Videos)s', '%(title)s.%(ext)s'),
+        'outtmpl': os.path.join(output_path, subfolder, '%(title)s.%(ext)s'),
         'postprocessors': [{
             'key': 'FFmpegExtractAudio',
             'preferredcodec': 'mp3',
@@ -82,9 +92,11 @@ def download_single_video(url, output_path="downloads", quality="320", playlist_
     if not os.path.exists(output_path):
         os.makedirs(output_path)
 
+    subfolder = _sanitize_folder_name(playlist_name) or "Custom Playlist"
+
     ydl_opts = {
         'format': 'bestaudio/best',
-        'outtmpl': os.path.join(output_path, playlist_name, '%(title)s.%(ext)s'),
+        'outtmpl': os.path.join(output_path, subfolder, '%(title)s.%(ext)s'),
         'postprocessors': [{
             'key': 'FFmpegExtractAudio',
             'preferredcodec': 'mp3',
